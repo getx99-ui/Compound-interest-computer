@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>財務大師 - 精確時間軸複利計算機 (終極版)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: "Microsoft JhengHei", sans-serif; padding: 10px; max-width: 1100px; margin: auto; background-color: #f7f9fc; color: #2c3e50; }
+        h2 { text-align: center; color: #1a73e8; margin-bottom: 25px; font-weight: bold; }
+        .main-container { display: flex; flex-wrap: wrap; gap: 20px; }
+        .control-panel { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.06); flex: 1 1 380px; height: fit-content; }
+        .display-panel { flex: 2 1 600px; display: flex; flex-direction: column; gap: 20px; }
+        .chart-panel { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.06); }
+        .slider-group { margin-bottom: 18px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        .slider-group:last-child { border-bottom: none; }
+        .label-row { display: flex; justify-content: space-between; align-items: center; font-weight: bold; margin-bottom: 8px; }
+        .label-row label { font-size: 1.05em; color: #333; }
+        .input-row { display: flex; align-items: center; gap: 10px; }
+        .input-row input[type=range] { flex-grow: 1; cursor: pointer; height: 8px; border-radius: 5px; accent-color: #1a73e8; }
+        .input-row input[type=number] { width: 125px; padding: 8px; border: 1px solid #ccc; border-radius: 6px; text-align: right; font-size: 1.05em; color: #1a73e8; }
+        .input-row .unit { width: 35px; font-weight: bold; color: #7f8c8d; text-align: left; }
+        @media (max-width: 850px) {
+            .main-container { flex-direction: column; }
+            .control-panel, .display-panel { flex: 1 1 auto; }
+        }
+    </style>
+</head>
+<body>
+
+    <h2>📈 財務大師 - 精確時間軸複利計算機</h2>
+
+    <div class="main-container">
+        
+        <div class="control-panel">
+            <div class="slider-group">
+                <div class="label-row">
+                    <label>1. 起始本金</label>
+                    <input type="number" id="num_initial" value="10000" step="100" onchange="updateFromNumber(this)">
+                </div>
+                <div class="input-row">
+                    <input type="range" id="initial" min="0" max="10000000" step="100" value="10000" oninput="updateFromSlider(this)">
+                    <span class="unit">元</span>
+                </div>
+            </div>
+            
+            <div class="slider-group">
+                <div class="label-row">
+                    <label>2. 每期定投本金</label>
+                    <input type="number" id="num_recurring" value="100" step="10" onchange="updateFromNumber(this)">
+                </div>
+                <div class="input-row">
+                    <input type="range" id="recurring" min="0" max="5000000" step="10" value="100" oninput="updateFromSlider(this)">
+                    <span class="unit">元</span>
+                </div>
+            </div>
+
+            <div class="slider-group">
+                <div class="label-row">
+                    <label>3. 投入次數 (期)</label>
+                    <input type="number" id="num_invest_count" value="100" step="1" onchange="updateFromNumber(this)">
+                </div>
+                <div class="input-row">
+                    <input type="range" id="invest_count" min="0" max="600" step="1" value="100" oninput="updateFromSlider(this)">
+                    <span class="unit">期</span>
+                </div>
+            </div>
+
+            <div class="slider-group">
+                <div class="label-row">
+                    <label>4. 每期報酬率 (%)</label>
+                    <input type="number" id="num_rate" value="5.0" step="0.1" onchange="updateFromNumber(this)">
+                </div>
+                <div class="input-row">
+                    <input type="range" id="rate" min="0" max="100" step="0.1" value="5" oninput="updateFromSlider(this)">
+                    <span class="unit">%</span>
+                </div>
+            </div>
+
+            <div class="slider-group">
+                <div class="label-row">
+                    <label>5. 複利次數 (節點)</label>
+                    <input type="number" id="num_compound_count" value="1" step="1" onchange="updateFromNumber(this)">
+                </div>
+                <div class="input-row">
+                    <input type="range" id="compound_count" min="1" max="600" step="1" value="1" oninput="updateFromSlider(this)">
+                    <span class="unit">次</span>
+                </div>
+            </div>
+            <p style="font-size: 0.85em; color: #7f8c8d; padding: 0 10px; margin-top: -10px; text-align: center;">
+                引擎：事件驅動時間軸<br>
+                <em>註：由終點回推切分節點，定投優先於同節點複利</em>
+            </p>
+        </div>
+
+        <div class="display-panel">
+            <div class="chart-panel">
+                <canvas id="myChart" height="280"></canvas>
+            </div>
+            <div style="background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); text-align:center;">
+                <p style="font-size: 0.9em; color: #7f8c8d; margin-bottom: 10px;">精確節點回測績效</p>
+                <div style="font-size: 2.2em; font-weight: bold; color: #1a73e8; margin-bottom: 20px;"><span id="final_result">0</span><span style="font-size: 0.6em; margin-left: 5px; color: #7f8c8d;">元 (期末總資產)</span></div>
+                
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px;">
+                    <div style="background: #fafafa; border: 1px solid #eee; padding: 15px; border-radius: 8px;">
+                        <div style="font-size: 0.85em; color: #7f8c8d;">總投入本金額</div>
+                        <div style="font-size: 1.4em; font-weight: bold; color: #333;"><span id="metric_total_invested">0</span>元</div>
+                    </div>
+                    <div style="background: #fafafa; border: 1px solid #eee; padding: 15px; border-radius: 8px;">
+                        <div style="font-size: 0.85em; color: #7f8c8d;">總複利利息額</div>
+                        <div style="font-size: 1.4em; font-weight: bold; color: #34a853;"><span id="metric_total_interest">0</span>元</div>
+                    </div>
+                    <div style="background: #fafafa; border: 1px solid #eee; padding: 15px; border-radius: 8px;">
+                        <div style="font-size: 0.85em; color: #7f8c8d;">累積總報酬率 (%)</div>
+                        <div style="font-size: 1.4em; font-weight: bold; color: #333;"><span id="metric_roi_percent">0</span>%</div>
+                    </div>
+                    <div style="background: #fafafa; border: 1px solid #eee; padding: 15px; border-radius: 8px;">
+                        <div style="font-size: 0.85em; color: #7f8c8d;">獲利本金比 (賺幾倍)</div>
+                        <div style="font-size: 1.4em; font-weight: bold; color: #333;"><span id="metric_interest_ratio">0</span>倍</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        let myChart;
+
+        function updateFromSlider(slider) {
+            const numId = 'num_' + slider.id;
+            document.getElementById(numId).value = slider.value;
+            updateChart();
+        }
+
+        function updateFromNumber(num) {
+            const sliderId = num.id.substring(4);
+            document.getElementById(sliderId).value = num.value;
+            updateChart();
+        }
+
+        // --- 事件驅動時間軸算法 ---
+        function updateChart() {
+            let initial = parseFloat(document.getElementById('initial').value) || 0;
+            let recurring = parseFloat(document.getElementById('recurring').value) || 0;
+            let invest_count = parseInt(document.getElementById('invest_count').value) || 0;
+            let rate_user_percent = parseFloat(document.getElementById('rate').value) || 0;
+            let compound_count_user = Math.max(1, parseInt(document.getElementById('compound_count').value) || 1);
+
+            // 決定總時間軸長度 (以投入次數為主，若無投入則以複利次數為主)
+            let D = invest_count > 0 ? invest_count : compound_count_user;
+            if (D <= 0) D = 1;
+
+            let events = [];
+
+            // 1. 產生「定額投入」事件 (發生在整數期 1, 2, ..., invest_count)
+            for (let i = 1; i <= invest_count; i++) {
+                events.push({ time: i, type: 'invest' });
+            }
+
+            // 2. 產生「複利」事件 (將總時間軸由終點均分成 compound_count 等分)
+            for (let j = 1; j <= compound_count_user; j++) {
+                let t_comp = D * (j / compound_count_user);
+                events.push({ time: t_comp, type: 'compound' });
+            }
+
+            // 3. 事件排序引擎：時間早的先執行；若時間完全相同(誤差<1e-9)，投入(invest)優先於複利(compound)
+            events.sort((a, b) => {
+                if (Math.abs(a.time - b.time) < 1e-9) {
+                    if (a.type === 'invest' && b.type === 'compound') return -1;
+                    if (a.type === 'compound' && b.type === 'invest') return 1;
+                    return 0;
+                }
+                return a.time - b.time;
+            });
+
+            // 4. 模擬執行與圖表數據收集
+            let current_balance = initial;
+            let total_invested_final = initial;
+            
+            let labels = ['起始'];
+            let data_values = [initial];
+            let event_idx = 0;
+
+            // 逐期更新圖表資料點
+            for (let k = 1; k <= D; k++) {
+                // 消化所有發生在時間 k (含) 之前的事件
+                while (event_idx < events.length && events[event_idx].time <= k + 1e-9) {
+                    let ev = events[event_idx];
+                    if (ev.type === 'invest') {
+                        current_balance += recurring;
+                        total_invested_final += recurring;
+                    } else if (ev.type === 'compound') {
+                        current_balance *= (1 + (rate_user_percent / 100));
+                    }
+                    event_idx++;
+                }
+                labels.push('期 ' + k);
+                data_values.push(Math.round(current_balance));
+            }
+
+            // 防呆：確保所有殘留事件都被消化
+            while (event_idx < events.length) {
+                let ev = events[event_idx];
+                if (ev.type === 'invest') {
+                    current_balance += recurring;
+                    total_invested_final += recurring;
+                } else if (ev.type === 'compound') {
+                    current_balance *= (1 + (rate_user_percent / 100));
+                }
+                event_idx++;
+            }
+
+            // 5. 更新介面顯示
+            let final_balance_final = Math.round(current_balance);
+            document.getElementById('final_result').innerText = final_balance_final.toLocaleString();
+            document.getElementById('metric_total_invested').innerText = total_invested_final.toLocaleString();
+            
+            let target_total_interest_precise = current_balance - total_invested_final;
+            document.getElementById('metric_total_interest').innerText = Math.round(target_total_interest_precise).toLocaleString();
+            
+            let roi_percent = (total_invested_final > 0) ? (target_total_interest_precise / total_invested_final * 100) : 0;
+            let interest_ratio = (total_invested_final > 0) ? (target_total_interest_precise / total_invested_final) : 0;
+
+            document.getElementById('metric_roi_percent').innerText = roi_percent.toFixed(2);
+            document.getElementById('metric_interest_ratio').innerText = interest_ratio.toFixed(2);
+            
+            // 6. 繪製圖表
+            if (myChart) {
+                myChart.destroy();
+            }
+
+            let ctx = document.getElementById('myChart').getContext('2d');
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '資產總額 (元)',
+                        data: data_values,
+                        borderColor: '#1a73e8',
+                        backgroundColor: 'rgba(26, 115, 232, 0.04)',
+                        borderWidth: 3,
+                        fill: true,
+                        tension: 0.1,
+                        pointRadius: (context) => (context.dataIndex === 0 || context.dataIndex === D) ? 5 : 1,
+                        pointBackgroundColor: '#1a73e8'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            intersect: false,
+                            callbacks: {
+                                label: (context) => '資產: ' + context.parsed.y.toLocaleString() + ' 元'
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { maxRotation: 45, minRotation: 45 } },
+                        y: { ticks: { callback: (value) => value.toLocaleString() + ' 元' } }
+                    }
+                }
+            });
+        }
+
+        // 初始化圖表
+        updateChart();
+    </script>
+</body>
+</html>
